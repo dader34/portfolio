@@ -1039,7 +1039,8 @@ document.querySelectorAll('.project-row').forEach((row, i) => {
 
   // Capture phase, so this runs before the browser settles the selection.
   document.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    // Touch doesn't wipe the fog, so leave its taps and selection alone.
+    if (e.button !== 0 || e.pointerType === 'touch') return;
     const host = e.target.closest(TEXT);
     // Text only counts when the pointer is actually on a glyph.
     bgDrag = !(host && overGlyph(host, e.clientX, e.clientY));
@@ -1107,28 +1108,6 @@ document.querySelectorAll('.project-row').forEach((row, i) => {
     apply(gestureStart * e.scale);
   });
   window.addEventListener('gestureend', (e) => e.preventDefault());
-
-  // Two-finger pinch on touch screens.
-  const active = new Map();
-  let baseDist = 0, baseSize = DEFAULT;
-  const dist = () => {
-    const [a, b] = [...active.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  };
-  window.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch') return;
-    active.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    window.__pinchFingers = active.size;
-    if (active.size === 2) { baseDist = dist(); baseSize = size; }
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'touch' || !active.has(e.pointerId)) return;
-    active.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (active.size === 2 && baseDist > 0) apply(baseSize * (dist() / baseDist));
-  }, { passive: true });
-  const drop = (e) => { active.delete(e.pointerId); window.__pinchFingers = active.size; };
-  window.addEventListener('pointerup', drop);
-  window.addEventListener('pointercancel', drop);
 
   // Reset to the default size.
   window.addEventListener('keydown', (e) => {
@@ -1257,11 +1236,10 @@ if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   function start() { if (rafId === null && visible) rafId = requestAnimationFrame(frame); }
 
   let drawing = false;
-  // A two-finger pinch shouldn't also smear the fog.
-  const pinching = () => window.__pinchFingers >= 2;
 
+  // Mouse and pen only: touch is left to scroll the page.
   window.addEventListener('pointerdown', (e) => {
-    if (pinching()) { drawing = false; return; }
+    if (e.pointerType === 'touch') return;
     drawing = true;
     lastPt = null;              // new drag - don't bridge from the last one
     addPoint(e.clientX, e.clientY);
@@ -1270,7 +1248,6 @@ if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
 
   window.addEventListener('pointermove', (e) => {
     if (!drawing) return;
-    if (pinching()) { drawing = false; lastPt = null; return; }
     addPoint(e.clientX, e.clientY);
     start();
   }, { passive: true });
